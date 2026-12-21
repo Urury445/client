@@ -1,0 +1,71 @@
+
+name: Build Keffzye Suite
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Minecraft Mods
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Find project directories
+        id: paths
+        shell: bash
+        run: |
+          CLIENT=$(find . -type f \( -name build.gradle -o -name build.gradle.kts \) | grep '/client/build.gradle' | head -n 1)
+          SERVER=$(find . -type f \( -name build.gradle -o -name build.gradle.kts \) | grep '/server/build.gradle' | head -n 1)
+
+          if [ -z "$CLIENT" ] || [ -z "$SERVER" ]; then
+            echo "Client or Server Gradle project not found!"
+            find . -maxdepth 5 -type f -name 'build.gradle*'
+            exit 1
+          fi
+
+          CLIENT_DIR=$(dirname "$CLIENT")
+          SERVER_DIR=$(dirname "$SERVER")
+
+          echo "client=$CLIENT_DIR" >> "$GITHUB_OUTPUT"
+          echo "server=$SERVER_DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Client: $CLIENT_DIR"
+          echo "Server: $SERVER_DIR"
+
+      - name: Install Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.4'
+
+      - name: Build client
+        run: |
+          gradle --no-daemon -p "${{ steps.paths.outputs.client }}" clean build
+
+      - name: Build server
+        run: |
+          gradle --no-daemon -p "${{ steps.paths.outputs.server }}" clean build
+
+      - name: Upload JAR files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Keffzye-Suite-2.1.0
+          path: |
+            **/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
